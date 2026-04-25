@@ -1,0 +1,811 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MotoParts - Gestão Inteligente</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        body { font-family: 'Plus Jakarta Sans', sans-serif; background-color: #f8fafc; color: #1e293b; }
+        .sidebar-active { background-color: #f97316; color: white !important; box-shadow: 0 10px 15px -3px rgba(249,115,22,0.3); }
+        .tab-content { display: none; animation: fadeIn 0.3s ease-out; }
+        .tab-content.active { display: block; }
+        @keyframes fadeIn { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:translateY(0); } }
+        .input-premium { width:100%; padding:0.75rem; background:white; border:1px solid #e2e8f0; border-radius:0.75rem; outline:none; transition:all 0.2s; font-size:0.875rem; font-family:'Plus Jakarta Sans',sans-serif; }
+        .input-premium:focus { border-color:#f97316; box-shadow:0 0 0 3px rgba(249,115,22,0.1); }
+        tr.selecionado { background-color:#fff7ed !important; border-left:4px solid #f97316; }
+        ::-webkit-scrollbar { width:6px; }
+        ::-webkit-scrollbar-track { background:#f1f5f9; }
+        ::-webkit-scrollbar-thumb { background:#cbd5e1; border-radius:10px; }
+        .modal-overlay { display:none; }
+        .modal-overlay.open { display:flex; }
+    </style>
+</head>
+<body class="overflow-hidden">
+
+<!-- Toast -->
+<div id="toast" class="fixed top-6 right-6 px-6 py-4 rounded-2xl shadow-2xl opacity-0 z-[100] flex items-center space-x-3 pointer-events-none transition-all duration-500">
+    <span id="toast-text" class="font-bold text-white text-sm"></span>
+</div>
+
+<div class="h-screen flex">
+    <!-- Sidebar -->
+    <aside class="w-64 bg-[#0f172a] text-slate-400 flex flex-col p-6 flex-shrink-0">
+        <div class="flex items-center space-x-3 mb-10">
+            <div class="bg-orange-500 p-2 rounded-lg text-white"><i data-lucide="zap" class="w-6 h-6"></i></div>
+            <h1 class="text-xl font-bold text-white tracking-tighter italic">Moto<span class="text-orange-500">Parts</span></h1>
+        </div>
+        <nav class="flex-1 space-y-2">
+            <button onclick="showTab('estoque')" id="btn-estoque" class="w-full flex items-center space-x-3 p-3 rounded-xl transition-all sidebar-active">
+                <i data-lucide="package" class="w-5 h-5"></i><span class="font-semibold text-sm">Estoque</span>
+            </button>
+            <button onclick="showTab('vendas')" id="btn-vendas" class="w-full flex items-center space-x-3 p-3 rounded-xl transition-all hover:text-white">
+                <i data-lucide="shopping-cart" class="w-5 h-5"></i><span class="font-semibold text-sm">Ponto de Venda</span>
+            </button>
+            <button onclick="showTab('funcionarios')" id="btn-funcionarios" class="w-full flex items-center space-x-3 p-3 rounded-xl transition-all hover:text-white">
+                <i data-lucide="wrench" class="w-5 h-5"></i><span class="font-semibold text-sm">Mecânicos</span>
+            </button>
+            <button onclick="showTab('compras')" id="btn-compras" class="w-full flex items-center space-x-3 p-3 rounded-xl transition-all hover:text-white">
+                <i data-lucide="file-text" class="w-5 h-5"></i><span class="font-semibold text-sm">Notas Fiscais</span>
+            </button>
+            <div class="pt-4 mt-4 border-t border-slate-800">
+                <button onclick="showTab('relatorios')" id="btn-relatorios" class="w-full flex items-center space-x-3 p-3 rounded-xl transition-all hover:text-white">
+                    <i data-lucide="bar-chart-3" class="w-5 h-5"></i><span class="font-semibold text-sm">Relatórios</span>
+                </button>
+            </div>
+        </nav>
+        <div class="mt-auto bg-slate-800/40 p-4 rounded-2xl flex items-center space-x-3">
+            <div class="w-8 h-8 rounded-full bg-orange-500 flex items-center justify-center text-white text-xs font-bold">V</div>
+            <div class="overflow-hidden">
+                <p class="text-xs text-white font-bold truncate">Vivian Admin</p>
+                <p class="text-[10px] text-slate-500">Sistema Ativo</p>
+            </div>
+        </div>
+    </aside>
+
+    <!-- Main -->
+    <main class="flex-1 flex flex-col min-w-0 bg-[#f8fafc]">
+        <header class="h-16 bg-white/80 backdrop-blur-md border-b border-slate-200 flex items-center justify-between px-8">
+            <h2 id="page-title" class="text-lg font-bold text-slate-800">Estoque de Peças</h2>
+            <div id="status-badge" class="flex items-center space-x-2 px-3 py-1 bg-green-50 rounded-full border border-green-100">
+                <div class="w-2 h-2 rounded-full bg-green-500 animate-pulse"></div>
+                <span class="text-[10px] font-bold text-green-700 uppercase">Servidor Online</span>
+            </div>
+        </header>
+
+        <div class="flex-1 overflow-y-auto p-8">
+
+            <!-- ═══════════════════ ABA ESTOQUE ═══════════════════ -->
+            <div id="tab-estoque" class="tab-content active">
+                <div class="flex flex-col md:flex-row justify-between mb-6 gap-4">
+                    <div class="flex items-center space-x-2">
+                        <button onclick="abrirModalCadastro()" class="bg-slate-900 text-white px-4 py-2.5 rounded-xl flex items-center space-x-2 hover:bg-black transition text-sm font-bold shadow-lg">
+                            <i data-lucide="plus" class="w-4 h-4"></i><span>Cadastrar Peça</span>
+                        </button>
+                        <button onclick="abrirModalEdicao()" class="px-4 py-2.5 rounded-xl border border-slate-200 hover:bg-white text-slate-600 transition text-sm font-semibold">Editar</button>
+                        <button onclick="excluirProduto()" class="px-4 py-2.5 rounded-xl text-red-500 hover:bg-red-50 transition text-sm font-semibold">Excluir</button>
+                    </div>
+                    <div class="relative w-full md:w-96">
+                        <i data-lucide="search" class="absolute left-3 top-2.5 w-4 h-4 text-slate-400"></i>
+                        <input type="text" id="inputBusca" onkeyup="filtrarEstoque()" placeholder="Buscar por código, barra ou descrição..." class="input-premium pl-10">
+                    </div>
+                </div>
+                <div class="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
+                    <table class="w-full text-left">
+                        <thead class="bg-slate-50/50 border-b border-slate-100">
+                            <tr class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">
+                                <th class="px-6 py-4">Ref / Cód</th>
+                                <th class="px-6 py-4">Descrição</th>
+                                <th class="px-6 py-4">Grupo</th>
+                                <th class="px-6 py-4">Estoque</th>
+                                <th class="px-6 py-4">Custo</th>
+                                <th class="px-6 py-4">Preço Venda</th>
+                                <th class="px-6 py-4">Lucro</th>
+                                <th class="px-6 py-4">Últ. Compra</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tabela-estoque" class="divide-y divide-slate-50 text-sm"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- ═══════════════════ ABA VENDAS (PDV) ═══════════════════ -->
+            <div id="tab-vendas" class="tab-content">
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                    <div class="lg:col-span-2 space-y-6">
+                        <div class="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm">
+                            <h3 class="text-sm font-bold text-slate-400 uppercase mb-4 tracking-widest">Itens da Venda</h3>
+                            <div class="flex space-x-3 mb-4">
+                                <div class="relative flex-1">
+                                    <input type="text" id="pdv-busca" placeholder="Código, barras ou descrição..." class="input-premium" oninput="pdvBuscar(this.value)" onkeydown="if(event.key==='Enter') pdvAdicionar()">
+                                    <div id="pdv-sugestoes" class="absolute top-full left-0 right-0 bg-white border border-slate-200 rounded-xl shadow-xl z-20 hidden max-h-48 overflow-y-auto mt-1"></div>
+                                </div>
+                                <input type="number" id="pdv-qtd" value="1" min="1" class="input-premium w-20">
+                                <button onclick="pdvAdicionar()" class="bg-orange-500 text-white px-4 rounded-xl font-bold hover:bg-orange-600 transition flex items-center justify-center">
+                                    <i data-lucide="plus" class="w-5 h-5"></i>
+                                </button>
+                            </div>
+                            <div class="border border-slate-100 rounded-2xl overflow-hidden">
+                                <table class="w-full text-sm text-left">
+                                    <thead class="bg-slate-50">
+                                        <tr class="text-slate-400 font-bold text-[10px] uppercase">
+                                            <th class="p-4">Item</th><th class="p-4 text-center">Qtd</th><th class="p-4 text-right">Unit.</th><th class="p-4 text-right">Total</th><th class="p-4"></th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="pdv-itens" class="divide-y text-slate-600">
+                                        <tr id="pdv-vazio"><td class="p-6 text-slate-400 italic text-center" colspan="5">Nenhum item adicionado</td></tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="space-y-6">
+                        <div class="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm space-y-4">
+                            <h3 class="text-sm font-bold text-slate-800">Resumo do Checkout</h3>
+                            <div>
+                                <label class="text-[10px] font-bold text-slate-400 uppercase">Cliente</label>
+                                <input type="text" id="pdv-cliente" placeholder="Nome do cliente (opcional)" class="input-premium mt-1">
+                            </div>
+                            <div>
+                                <label class="text-[10px] font-bold text-slate-400 uppercase">Mecânico Responsável</label>
+                                <select id="pdv-mecanico" class="input-premium mt-1"><option value="">Sem mecânico</option></select>
+                            </div>
+                            <div>
+                                <label class="text-[10px] font-bold text-slate-400 uppercase">Tipo de Pagamento</label>
+                                <select id="pdv-pagamento" class="input-premium mt-1">
+                                    <option value="dinheiro">Dinheiro / PIX</option>
+                                    <option value="credito">Cartão de Crédito</option>
+                                    <option value="debito">Cartão de Débito</option>
+                                    <option value="fiado">Fiado</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="text-[10px] font-bold text-slate-400 uppercase">Desconto (R$)</label>
+                                <input type="number" id="pdv-desconto" value="0" min="0" step="0.01" class="input-premium mt-1" oninput="pdvAtualizarTotais()">
+                            </div>
+                            <div>
+                                <label class="text-[10px] font-bold text-slate-400 uppercase">Anotações</label>
+                                <textarea id="pdv-anotacoes" rows="2" placeholder="Observações da venda..." class="input-premium mt-1 resize-none"></textarea>
+                            </div>
+                            <div class="pt-4 border-t space-y-2">
+                                <div class="flex justify-between text-sm"><span class="text-slate-400">Subtotal:</span><span id="pdv-subtotal" class="font-bold">R$ 0,00</span></div>
+                                <div class="flex justify-between text-sm"><span class="text-slate-400">Descontos:</span><span id="pdv-desc-exib" class="text-red-500 font-bold">- R$ 0,00</span></div>
+                                <div class="flex justify-between text-xl font-black pt-4 text-orange-600"><span>TOTAL:</span><span id="pdv-total">R$ 0,00</span></div>
+                            </div>
+                            <button onclick="pdvFinalizar()" class="w-full bg-slate-900 text-white py-4 rounded-2xl font-bold hover:bg-black transition-all shadow-xl">Finalizar Venda (F2)</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ═══════════════════ ABA MECÂNICOS ═══════════════════ -->
+            <div id="tab-funcionarios" class="tab-content">
+                <div class="flex justify-between items-center mb-6">
+                    <h3 class="text-lg font-bold text-slate-800">Gestão de Mecânicos</h3>
+                    <button onclick="abrirModalMecanico()" class="bg-slate-900 text-white px-4 py-2.5 rounded-xl flex items-center space-x-2 hover:bg-black transition text-sm font-bold shadow-lg">
+                        <i data-lucide="plus" class="w-4 h-4"></i><span>Cadastrar Mecânico</span>
+                    </button>
+                </div>
+                <div id="cards-mecanicos" class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8"></div>
+                <div class="bg-white p-8 rounded-[2.5rem] border border-slate-200">
+                    <h3 class="text-lg font-bold mb-6">Desempenho por Mecânico</h3>
+                    <table class="w-full text-sm text-left">
+                        <thead class="bg-slate-50 border-b">
+                            <tr class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">
+                                <th class="px-4 py-3">Mecânico</th><th class="px-4 py-3">Total Vendas</th><th class="px-4 py-3">Valor Total</th><th class="px-4 py-3">Comissão (10%)</th><th class="px-4 py-3"></th>
+                            </tr>
+                        </thead>
+                        <tbody id="tabela-mecanicos" class="divide-y text-slate-600"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- ═══════════════════ ABA NOTAS FISCAIS ═══════════════════ -->
+            <div id="tab-compras" class="tab-content">
+                <div class="bg-white p-8 rounded-[2.5rem] border border-slate-200 space-y-6">
+                    <div class="flex justify-between items-center border-b pb-6">
+                        <h3 class="text-xl font-bold">Lançamento de Nota Fiscal de Entrada</h3>
+                    </div>
+                    <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+                        <div><label class="text-[10px] font-bold text-slate-400 uppercase">Nº da Nota</label><input type="text" id="nf-numero" class="input-premium mt-1" placeholder="00001"></div>
+                        <div class="md:col-span-2"><label class="text-[10px] font-bold text-slate-400 uppercase">Fornecedor</label><input type="text" id="nf-fornecedor" class="input-premium mt-1" placeholder="Nome do fornecedor"></div>
+                        <div><label class="text-[10px] font-bold text-slate-400 uppercase">Data Emissão</label><input type="date" id="nf-data" class="input-premium mt-1"></div>
+                    </div>
+                    <div class="border-t pt-6">
+                        <div class="flex justify-between items-center mb-4">
+                            <h4 class="font-bold text-slate-700">Itens da Nota</h4>
+                            <button onclick="nfAdicionarLinha()" class="text-sm text-orange-500 font-bold hover:underline flex items-center gap-1"><i data-lucide="plus" class="w-4 h-4"></i> Adicionar Item</button>
+                        </div>
+                        <div class="border border-slate-100 rounded-2xl overflow-hidden">
+                            <table class="w-full text-sm text-left">
+                                <thead class="bg-slate-50">
+                                    <tr class="text-[10px] font-bold text-slate-400 uppercase">
+                                        <th class="px-4 py-3">Produto</th><th class="px-4 py-3 w-24">Qtd</th><th class="px-4 py-3 w-36">Custo Unit. (R$)</th><th class="px-4 py-3 w-32">Total</th><th class="px-4 py-3 w-10"></th>
+                                    </tr>
+                                </thead>
+                                <tbody id="nf-itens"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                    <div class="flex justify-between items-center pt-4 border-t">
+                        <div class="text-xl font-black text-slate-800">Total NF: <span id="nf-total" class="text-orange-600">R$ 0,00</span></div>
+                        <button onclick="nfLancar()" class="bg-slate-900 text-white px-8 py-3.5 rounded-2xl font-bold shadow-lg hover:bg-black transition">Lançar Nota Fiscal</button>
+                    </div>
+                </div>
+                <div class="mt-8 bg-white p-8 rounded-[2.5rem] border border-slate-200">
+                    <h3 class="text-lg font-bold mb-6">Histórico de Entradas</h3>
+                    <table class="w-full text-sm text-left">
+                        <thead class="bg-slate-50 border-b">
+                            <tr class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">
+                                <th class="px-4 py-3">Nº Nota</th><th class="px-4 py-3">Fornecedor</th><th class="px-4 py-3">Data</th><th class="px-4 py-3">Total</th><th class="px-4 py-3">Itens</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tabela-nf" class="divide-y text-slate-600"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- ═══════════════════ ABA RELATÓRIOS ═══════════════════ -->
+            <div id="tab-relatorios" class="tab-content">
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+                    <div class="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm">
+                        <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Faturamento Total</p>
+                        <p id="rel-fat" class="text-3xl font-black text-slate-800 mt-1">R$ 0,00</p>
+                    </div>
+                    <div class="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm">
+                        <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Total de Vendas</p>
+                        <p id="rel-vendas" class="text-3xl font-black text-orange-500 mt-1">0</p>
+                    </div>
+                    <div class="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm">
+                        <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Itens no Estoque</p>
+                        <p id="rel-itens" class="text-3xl font-black text-slate-800 mt-1">0</p>
+                    </div>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+                    <div class="bg-white p-8 rounded-3xl border border-slate-200 shadow-sm">
+                        <h3 class="font-bold mb-4 flex items-center gap-2"><i data-lucide="alert-circle" class="text-orange-500 w-5 h-5"></i> Produtos Acabando</h3>
+                        <div id="relatorio-critico" class="space-y-3"><p class="text-xs text-slate-400 italic">Carregando...</p></div>
+                    </div>
+                    <div class="bg-white p-8 rounded-3xl border border-slate-200 shadow-sm">
+                        <h3 class="font-bold mb-4 flex items-center gap-2"><i data-lucide="users" class="text-orange-500 w-5 h-5"></i> Comissões por Mecânico</h3>
+                        <div id="relatorio-mecanicos" class="space-y-3"><p class="text-xs text-slate-400 italic">Carregando...</p></div>
+                    </div>
+                    <div class="bg-white p-8 rounded-3xl border border-slate-200 shadow-sm md:col-span-2">
+                        <h3 class="font-bold mb-6 flex items-center gap-2"><i data-lucide="trending-up" class="text-orange-500 w-5 h-5"></i> Produtos Mais Vendidos</h3>
+                        <div id="relatorio-mais-vendidos" class="space-y-3"><p class="text-xs text-slate-400 italic">Nenhuma venda registrada ainda.</p></div>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </main>
+</div>
+
+<!-- ═══ MODAL PRODUTO ═══ -->
+<div id="modal-produto" class="modal-overlay fixed inset-0 bg-slate-950/60 backdrop-blur-sm items-center justify-center z-50 p-4">
+    <div class="bg-white w-full max-w-2xl rounded-[2.5rem] shadow-2xl overflow-hidden">
+        <div class="p-8 border-b border-slate-100 flex justify-between items-center bg-slate-50/50">
+            <h3 id="modal-titulo" class="text-2xl font-bold text-slate-800">Detalhes da Peça</h3>
+            <button onclick="fecharModal('modal-produto')" class="w-10 h-10 flex items-center justify-center rounded-full hover:bg-slate-200 text-slate-400"><i data-lucide="x"></i></button>
+        </div>
+        <form onsubmit="event.preventDefault(); salvarProduto();" class="p-8 space-y-6">
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div><label class="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-2">Ref/Código</label><input id="editCodigo" type="text" class="input-premium" placeholder="ex: CX-001"></div>
+                <div class="md:col-span-2"><label class="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-2">Descrição Completa</label><input id="editDescricao" type="text" required class="input-premium" placeholder="ex: Kit Transmissão Titan 150"></div>
+                <div class="md:col-span-2"><label class="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-2">Cód. de Barras</label><input id="editBarras" type="text" class="input-premium"></div>
+                <div><label class="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-2">Grupo/Categoria</label>
+                    <select id="editGrupo" class="input-premium">
+                        <option value="Motor">Motor</option><option value="Transmissão">Transmissão</option><option value="Acessórios">Acessórios</option><option value="Freios">Freios</option><option value="Pneus">Pneus</option><option value="Elétrica">Elétrica</option><option value="Outros">Outros</option>
+                    </select>
+                </div>
+            </div>
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-4 pt-4 border-t">
+                <div><label class="text-[10px] font-bold text-slate-400 uppercase block mb-2">Qtd</label><input id="editQtd" type="number" value="0" class="input-premium"></div>
+                <div><label class="text-[10px] font-bold text-slate-400 uppercase block mb-2">Unidade</label><input id="editUnidade" type="text" value="UN" class="input-premium"></div>
+                <div><label class="text-[10px] font-bold text-slate-400 uppercase block mb-2">Custo (R$)</label><input id="editCusto" type="number" step="0.01" value="0" class="input-premium"></div>
+                <div><label class="text-[10px] font-bold text-slate-400 uppercase block mb-2">Venda (R$)</label><input id="editPreco" type="number" step="0.01" value="0" required class="input-premium" style="border-color:#fed7aa;background:#fff7ed20;"></div>
+            </div>
+            <div class="flex justify-end space-x-4 pt-6">
+                <button type="button" onclick="fecharModal('modal-produto')" class="px-6 py-3 font-semibold text-slate-400 hover:text-slate-600 transition">Descartar</button>
+                <button type="submit" class="bg-slate-900 text-white px-10 py-3.5 rounded-2xl font-bold shadow-lg">Guardar Alterações</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- ═══ MODAL MECÂNICO ═══ -->
+<div id="modal-mecanico" class="modal-overlay fixed inset-0 bg-slate-950/60 backdrop-blur-sm items-center justify-center z-50 p-4">
+    <div class="bg-white w-full max-w-md rounded-[2.5rem] shadow-2xl overflow-hidden">
+        <div class="p-8 border-b border-slate-100 flex justify-between items-center bg-slate-50/50">
+            <h3 class="text-2xl font-bold text-slate-800">Cadastrar Mecânico</h3>
+            <button onclick="fecharModal('modal-mecanico')" class="w-10 h-10 flex items-center justify-center rounded-full hover:bg-slate-200 text-slate-400"><i data-lucide="x"></i></button>
+        </div>
+        <form onsubmit="event.preventDefault(); salvarMecanico();" class="p-8 space-y-4">
+            <div><label class="text-[10px] font-bold text-slate-400 uppercase block mb-2">Nome Completo</label><input id="mec-nome" type="text" required class="input-premium" placeholder="ex: João Silva"></div>
+            <div><label class="text-[10px] font-bold text-slate-400 uppercase block mb-2">Especialidade</label><input id="mec-especialidade" type="text" class="input-premium" placeholder="ex: Motor, Freios..."></div>
+            <div class="flex justify-end space-x-4 pt-4">
+                <button type="button" onclick="fecharModal('modal-mecanico')" class="px-6 py-3 font-semibold text-slate-400 hover:text-slate-600">Cancelar</button>
+                <button type="submit" class="bg-slate-900 text-white px-8 py-3.5 rounded-2xl font-bold">Cadastrar</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+const API = "http://127.0.0.1:5000";
+let listaProdutos = [];
+let produtoSelecionado = null;
+let pdvItens = [];
+let pdvProdutoAtual = null;
+let nfLinhas = [];
+
+// ──────────────────────────────────────────────────────────────
+// NAVEGAÇÃO
+// ──────────────────────────────────────────────────────────────
+function showTab(id) {
+    document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('aside nav button').forEach(b => b.classList.remove('sidebar-active'));
+    document.getElementById('tab-' + id).classList.add('active');
+    document.getElementById('btn-' + id).classList.add('sidebar-active');
+    const titles = { estoque:'Estoque de Peças', vendas:'Ponto de Venda (PDV)', funcionarios:'Gestão de Mecânicos', compras:'Entrada de Mercadorias', relatorios:'Análise de Inteligência' };
+    document.getElementById('page-title').innerText = titles[id];
+    if (id === 'vendas') carregarMecanicosSelect();
+    if (id === 'funcionarios') carregarMecanicos();
+    if (id === 'compras') carregarHistoricoNF();
+    if (id === 'relatorios') carregarRelatorios();
+    lucide.createIcons();
+}
+
+// ──────────────────────────────────────────────────────────────
+// TOAST
+// ──────────────────────────────────────────────────────────────
+function toast(msg, cor = 'orange') {
+    const t = document.getElementById('toast');
+    t.className = `fixed top-6 right-6 px-6 py-4 rounded-2xl shadow-2xl opacity-100 z-[100] flex items-center space-x-3 translate-y-0 transition-all duration-500 bg-${cor}-600`;
+    document.getElementById('toast-text').innerText = msg;
+    setTimeout(() => t.classList.add('opacity-0'), 3000);
+}
+
+// ──────────────────────────────────────────────────────────────
+// MODAIS
+// ──────────────────────────────────────────────────────────────
+function abrirModal(id) { document.getElementById(id).classList.add('open'); lucide.createIcons(); }
+function fecharModal(id) { document.getElementById(id).classList.remove('open'); }
+
+// ──────────────────────────────────────────────────────────────
+// ESTOQUE
+// ──────────────────────────────────────────────────────────────
+async function listar() {
+    try {
+        const r = await fetch(API + '/produtos');
+        listaProdutos = await r.json();
+        renderEstoque(listaProdutos);
+    } catch(e) { toast('Erro ao conectar ao servidor', 'red'); }
+}
+
+function renderEstoque(dados) {
+    const b = document.getElementById('tabela-estoque');
+    if (!dados.length) { b.innerHTML = `<tr><td colspan="8" class="px-6 py-8 text-center text-slate-400 italic">Nenhum produto cadastrado</td></tr>`; return; }
+    b.innerHTML = dados.map(p => {
+        const lucro = (p.preco || 0) - (p.custo || 0);
+        const alerta = p.quantidade < 5 ? 'bg-red-50 text-red-600' : 'bg-blue-50 text-blue-600';
+        return `<tr class="hover:bg-slate-50 transition cursor-pointer" onclick="selecionarProduto(${p.id}, this)">
+            <td class="px-6 py-4"><span class="text-[10px] font-mono text-slate-400 bg-slate-100 px-1.5 py-0.5 rounded">#${p.codigo || p.id}</span></td>
+            <td class="px-6 py-4 font-bold text-slate-700">${p.descricao}</td>
+            <td class="px-6 py-4 text-xs text-slate-500 uppercase">${p.grupo || '-'}</td>
+            <td class="px-6 py-4"><span class="px-3 py-1 rounded-full text-xs font-black ${alerta}">${p.quantidade} ${p.unidade || 'UN'}</span></td>
+            <td class="px-6 py-4 text-slate-500">R$ ${(p.custo||0).toFixed(2)}</td>
+            <td class="px-6 py-4 font-black">R$ ${(p.preco||0).toFixed(2)}</td>
+            <td class="px-6 py-4"><span class="text-xs text-green-600 font-bold">R$ ${lucro.toFixed(2)}</span></td>
+            <td class="px-6 py-4 text-xs text-slate-400">${p.ultima_compra || '-'}</td>
+        </tr>`;
+    }).join('');
+}
+
+function selecionarProduto(id, tr) {
+    document.querySelectorAll('#tabela-estoque tr').forEach(r => r.classList.remove('selecionado'));
+    tr.classList.add('selecionado');
+    produtoSelecionado = listaProdutos.find(p => p.id === id);
+}
+
+function filtrarEstoque() {
+    const v = document.getElementById('inputBusca').value.toLowerCase();
+    renderEstoque(listaProdutos.filter(p =>
+        p.descricao.toLowerCase().includes(v) ||
+        (p.codigo && p.codigo.toLowerCase().includes(v)) ||
+        (p.codigo_barras && p.codigo_barras.includes(v))
+    ));
+}
+
+function abrirModalCadastro() {
+    produtoSelecionado = null;
+    ['editCodigo','editDescricao','editBarras','editQtd','editUnidade','editCusto','editPreco'].forEach(id => { if(document.getElementById(id)) document.getElementById(id).value = id === 'editUnidade' ? 'UN' : id === 'editQtd' ? '0' : ''; });
+    document.getElementById('editGrupo').value = 'Motor';
+    document.getElementById('modal-titulo').innerText = 'Cadastrar Nova Peça';
+    abrirModal('modal-produto');
+}
+
+function abrirModalEdicao() {
+    if (!produtoSelecionado) return toast('Selecione um item primeiro');
+    const p = produtoSelecionado;
+    document.getElementById('modal-titulo').innerText = 'Editar Peça';
+    document.getElementById('editCodigo').value = p.codigo || '';
+    document.getElementById('editDescricao').value = p.descricao || '';
+    document.getElementById('editBarras').value = p.codigo_barras || '';
+    document.getElementById('editGrupo').value = p.grupo || 'Motor';
+    document.getElementById('editQtd').value = p.quantidade || 0;
+    document.getElementById('editUnidade').value = p.unidade || 'UN';
+    document.getElementById('editCusto').value = p.custo || 0;
+    document.getElementById('editPreco').value = p.preco || 0;
+    abrirModal('modal-produto');
+}
+
+async function salvarProduto() {
+    const payload = {
+        codigo: document.getElementById('editCodigo').value,
+        descricao: document.getElementById('editDescricao').value,
+        codigo_barras: document.getElementById('editBarras').value,
+        grupo: document.getElementById('editGrupo').value,
+        quantidade: Number(document.getElementById('editQtd').value),
+        unidade: document.getElementById('editUnidade').value,
+        custo: Number(document.getElementById('editCusto').value),
+        preco: Number(document.getElementById('editPreco').value)
+    };
+    const method = produtoSelecionado ? 'PUT' : 'POST';
+    const url = produtoSelecionado ? `${API}/produtos/${produtoSelecionado.id}` : `${API}/produtos`;
+    try {
+        await fetch(url, { method, headers: {'Content-Type':'application/json'}, body: JSON.stringify(payload) });
+        fecharModal('modal-produto');
+        toast(produtoSelecionado ? 'Atualizado! ✨' : 'Cadastrado! ✨', 'green');
+        produtoSelecionado = null;
+        listar();
+    } catch(e) { toast('Erro ao gravar', 'red'); }
+}
+
+async function excluirProduto() {
+    if (!produtoSelecionado) return toast('Selecione um item');
+    if (!confirm(`Remover permanentemente: ${produtoSelecionado.descricao}?`)) return;
+    await fetch(`${API}/produtos/${produtoSelecionado.id}`, { method: 'DELETE' });
+    toast('Produto removido', 'red');
+    produtoSelecionado = null;
+    listar();
+}
+
+// ──────────────────────────────────────────────────────────────
+// PDV
+// ──────────────────────────────────────────────────────────────
+async function carregarMecanicosSelect() {
+    try {
+        const r = await fetch(API + '/mecanicos');
+        const lista = await r.json();
+        const sel = document.getElementById('pdv-mecanico');
+        sel.innerHTML = '<option value="">Sem mecânico</option>';
+        lista.forEach(m => sel.innerHTML += `<option value="${m.id}">${m.nome}</option>`);
+    } catch(e) {}
+}
+
+function pdvBuscar(v) {
+    const sug = document.getElementById('pdv-sugestoes');
+    if (!v || v.length < 2) { sug.classList.add('hidden'); return; }
+    const f = v.toLowerCase();
+    const res = listaProdutos.filter(p => p.descricao.toLowerCase().includes(f) || (p.codigo && p.codigo.toLowerCase().includes(f)) || (p.codigo_barras && p.codigo_barras.includes(f))).slice(0,6);
+    if (!res.length) { sug.classList.add('hidden'); return; }
+    sug.innerHTML = res.map(p => `<div class="px-4 py-3 hover:bg-orange-50 cursor-pointer border-b border-slate-50" onclick="pdvSelecionar(${p.id})">
+        <p class="font-bold text-sm text-slate-800">${p.descricao}</p>
+        <p class="text-[10px] text-slate-400">Estoque: ${p.quantidade} | R$ ${(p.preco||0).toFixed(2)}</p>
+    </div>`).join('');
+    sug.classList.remove('hidden');
+}
+
+function pdvSelecionar(id) {
+    pdvProdutoAtual = listaProdutos.find(p => p.id === id);
+    document.getElementById('pdv-busca').value = pdvProdutoAtual.descricao;
+    document.getElementById('pdv-sugestoes').classList.add('hidden');
+}
+
+function pdvAdicionar() {
+    if (!pdvProdutoAtual) {
+        const v = document.getElementById('pdv-busca').value;
+        pdvProdutoAtual = listaProdutos.find(p => p.codigo === v || p.codigo_barras === v);
+        if (!pdvProdutoAtual) return toast('Produto não encontrado', 'red');
+    }
+    const qtd = parseInt(document.getElementById('pdv-qtd').value) || 1;
+    if (qtd > pdvProdutoAtual.quantidade) return toast('Estoque insuficiente!', 'red');
+    const ex = pdvItens.find(i => i.id === pdvProdutoAtual.id);
+    if (ex) ex.qtd += qtd;
+    else pdvItens.push({ id: pdvProdutoAtual.id, descricao: pdvProdutoAtual.descricao, preco: pdvProdutoAtual.preco, qtd });
+    pdvProdutoAtual = null;
+    document.getElementById('pdv-busca').value = '';
+    document.getElementById('pdv-qtd').value = 1;
+    pdvRenderizar();
+}
+
+function pdvRenderizar() {
+    const b = document.getElementById('pdv-itens');
+    if (!pdvItens.length) { b.innerHTML = `<tr><td class="p-6 text-slate-400 italic text-center" colspan="5">Nenhum item adicionado</td></tr>`; pdvAtualizarTotais(); return; }
+    b.innerHTML = pdvItens.map((item, i) => `
+        <tr class="hover:bg-slate-50">
+            <td class="px-4 py-3 font-semibold text-slate-700">${item.descricao}</td>
+            <td class="px-4 py-3 text-center"><input type="number" value="${item.qtd}" min="1" onchange="pdvItens[${i}].qtd=parseInt(this.value)||1; pdvAtualizarTotais();" class="w-16 text-center border border-slate-200 rounded-lg p-1 text-sm"></td>
+            <td class="px-4 py-3 text-right text-slate-500">R$ ${item.preco.toFixed(2)}</td>
+            <td class="px-4 py-3 text-right font-bold">R$ ${(item.preco*item.qtd).toFixed(2)}</td>
+            <td class="px-4 py-3 text-center"><button onclick="pdvItens.splice(${i},1);pdvRenderizar()" class="text-red-400 hover:text-red-600"><i data-lucide="trash-2" class="w-4 h-4"></i></button></td>
+        </tr>`).join('');
+    pdvAtualizarTotais();
+    lucide.createIcons();
+}
+
+function pdvAtualizarTotais() {
+    const sub = pdvItens.reduce((s, i) => s + i.preco * i.qtd, 0);
+    const desc = parseFloat(document.getElementById('pdv-desconto').value) || 0;
+    const total = Math.max(0, sub - desc);
+    document.getElementById('pdv-subtotal').innerText = `R$ ${sub.toFixed(2)}`;
+    document.getElementById('pdv-desc-exib').innerText = `- R$ ${desc.toFixed(2)}`;
+    document.getElementById('pdv-total').innerText = `R$ ${total.toFixed(2)}`;
+}
+
+async function pdvFinalizar() {
+    if (!pdvItens.length) return toast('Adicione itens à venda', 'red');
+    const desc = parseFloat(document.getElementById('pdv-desconto').value) || 0;
+    const total = pdvItens.reduce((s,i) => s + i.preco*i.qtd, 0) - desc;
+    const payload = {
+        itens: pdvItens,
+        mecanico_id: document.getElementById('pdv-mecanico').value || null,
+        pagamento: document.getElementById('pdv-pagamento').value,
+        desconto: desc, total,
+        anotacoes: document.getElementById('pdv-anotacoes').value
+    };
+    try {
+        const r = await fetch(API + '/vendas', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload) });
+        if (!r.ok) throw new Error();
+        toast(`Venda finalizada! R$ ${total.toFixed(2)} ✅`, 'green');
+        pdvItens = [];
+        pdvRenderizar();
+        document.getElementById('pdv-desconto').value = 0;
+        document.getElementById('pdv-anotacoes').value = '';
+        listar();
+    } catch(e) { toast('Erro ao finalizar venda', 'red'); }
+}
+
+document.addEventListener('click', e => {
+    if (!e.target.closest('#pdv-busca') && !e.target.closest('#pdv-sugestoes'))
+        document.getElementById('pdv-sugestoes').classList.add('hidden');
+});
+
+// ──────────────────────────────────────────────────────────────
+// MECÂNICOS
+// ──────────────────────────────────────────────────────────────
+async function carregarMecanicos() {
+    try {
+        const [rM, rV] = await Promise.all([fetch(API+'/mecanicos'), fetch(API+'/vendas')]);
+        const mecs = await rM.json();
+        const vendas = await rV.json();
+
+        const cards = document.getElementById('cards-mecanicos');
+        if (!mecs.length) { cards.innerHTML = `<p class="text-slate-400 italic text-sm col-span-3">Nenhum mecânico cadastrado.</p>`; }
+        else cards.innerHTML = mecs.map(m => {
+            const vm = vendas.filter(v => String(v.mecanico_id) === String(m.id));
+            const tot = vm.reduce((s,v) => s + v.total, 0);
+            return `<div class="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm">
+                <div class="flex items-center space-x-3 mb-4">
+                    <div class="w-10 h-10 bg-blue-100 text-blue-600 rounded-xl flex items-center justify-center font-bold text-lg">${m.nome.charAt(0)}</div>
+                    <div><h4 class="font-bold">${m.nome}</h4><p class="text-xs text-slate-400 italic">${m.especialidade || 'Mecânico'}</p></div>
+                </div>
+                <div class="text-xs space-y-1">
+                    <div class="flex justify-between"><span>Vendas:</span><span class="font-bold">${vm.length}</span></div>
+                    <div class="flex justify-between"><span>Comissão (10%):</span><span class="font-bold text-green-600">R$ ${(tot*0.1).toFixed(2)}</span></div>
+                </div>
+                <button onclick="excluirMecanico(${m.id})" class="mt-3 text-xs text-red-400 hover:text-red-600">Remover</button>
+            </div>`;
+        }).join('');
+
+        const tb = document.getElementById('tabela-mecanicos');
+        if (!mecs.length) { tb.innerHTML = `<tr><td class="p-4 italic text-slate-400" colspan="5">Nenhum mecânico</td></tr>`; return; }
+        tb.innerHTML = mecs.map(m => {
+            const vm = vendas.filter(v => String(v.mecanico_id) === String(m.id));
+            const tot = vm.reduce((s,v) => s + v.total, 0);
+            return `<tr class="hover:bg-slate-50">
+                <td class="px-4 py-3 font-bold">${m.nome}</td>
+                <td class="px-4 py-3">${vm.length}</td>
+                <td class="px-4 py-3 font-bold">R$ ${tot.toFixed(2)}</td>
+                <td class="px-4 py-3 text-green-600 font-bold">R$ ${(tot*0.1).toFixed(2)}</td>
+                <td class="px-4 py-3"><button onclick="excluirMecanico(${m.id})" class="text-red-400 hover:text-red-600 text-xs">Remover</button></td>
+            </tr>`;
+        }).join('');
+    } catch(e) { toast('Erro ao carregar mecânicos', 'red'); }
+}
+
+function abrirModalMecanico() {
+    document.getElementById('mec-nome').value = '';
+    document.getElementById('mec-especialidade').value = '';
+    abrirModal('modal-mecanico');
+}
+
+async function salvarMecanico() {
+    const payload = { nome: document.getElementById('mec-nome').value, especialidade: document.getElementById('mec-especialidade').value };
+    try {
+        await fetch(API + '/mecanicos', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload) });
+        fecharModal('modal-mecanico');
+        toast('Mecânico cadastrado! ✅', 'green');
+        carregarMecanicos();
+    } catch(e) { toast('Erro ao cadastrar', 'red'); }
+}
+
+async function excluirMecanico(id) {
+    if (!confirm('Remover este mecânico?')) return;
+    await fetch(`${API}/mecanicos/${id}`, { method:'DELETE' });
+    toast('Mecânico removido', 'red');
+    carregarMecanicos();
+}
+
+// ──────────────────────────────────────────────────────────────
+// NOTAS FISCAIS
+// ──────────────────────────────────────────────────────────────
+function nfAdicionarLinha() {
+    nfLinhas.push({ produto_id: null, descricao: '', qtd: 1, custo: 0 });
+    nfRenderizar();
+}
+
+function nfRenderizar() {
+    const b = document.getElementById('nf-itens');
+    if (!nfLinhas.length) { b.innerHTML = `<tr><td class="p-4 text-slate-400 italic" colspan="5">Clique em "Adicionar Item".</td></tr>`; nfTotais(); return; }
+    b.innerHTML = nfLinhas.map((l, i) => `
+        <tr>
+            <td class="px-3 py-2 relative">
+                <input type="text" value="${l.descricao}" placeholder="Buscar produto..." oninput="nfBuscar(${i},this.value)" class="input-premium text-sm" id="nf-in-${i}">
+                <div id="nf-sug-${i}" class="absolute top-full left-0 right-0 bg-white border border-slate-200 rounded-xl shadow-xl z-20 hidden max-h-40 overflow-y-auto mt-1 mx-3"></div>
+            </td>
+            <td class="px-3 py-2"><input type="number" value="${l.qtd}" min="1" oninput="nfLinhas[${i}].qtd=parseInt(this.value)||1;nfTotais();" class="input-premium text-sm"></td>
+            <td class="px-3 py-2"><input type="number" value="${l.custo}" step="0.01" min="0" oninput="nfLinhas[${i}].custo=parseFloat(this.value)||0;nfTotais();" class="input-premium text-sm"></td>
+            <td class="px-3 py-2 font-bold text-sm text-slate-600">R$ ${(l.qtd*l.custo).toFixed(2)}</td>
+            <td class="px-3 py-2 text-center"><button onclick="nfLinhas.splice(${i},1);nfRenderizar()" class="text-red-400 hover:text-red-600"><i data-lucide="trash-2" class="w-4 h-4"></i></button></td>
+        </tr>`).join('');
+    nfTotais();
+    lucide.createIcons();
+}
+
+function nfBuscar(i, v) {
+    const sug = document.getElementById(`nf-sug-${i}`);
+    nfLinhas[i].descricao = v;
+    if (!v || v.length < 2) { sug.classList.add('hidden'); return; }
+    const f = v.toLowerCase();
+    const res = listaProdutos.filter(p => p.descricao.toLowerCase().includes(f)).slice(0,5);
+    if (!res.length) { sug.classList.add('hidden'); return; }
+    sug.innerHTML = res.map(p => `<div class="px-4 py-2 hover:bg-orange-50 cursor-pointer text-sm border-b border-slate-50" onclick="nfSelecionar(${i},${p.id})">${p.descricao} <span class="text-slate-400 text-xs">Custo: R$ ${(p.custo||0).toFixed(2)}</span></div>`).join('');
+    sug.classList.remove('hidden');
+}
+
+function nfSelecionar(i, id) {
+    const p = listaProdutos.find(x => x.id === id);
+    if (!p) return;
+    nfLinhas[i] = { ...nfLinhas[i], produto_id: p.id, descricao: p.descricao, custo: p.custo || 0 };
+    document.getElementById(`nf-sug-${i}`).classList.add('hidden');
+    nfRenderizar();
+}
+
+function nfTotais() {
+    const tot = nfLinhas.reduce((s,l) => s + l.qtd*l.custo, 0);
+    document.getElementById('nf-total').innerText = `R$ ${tot.toFixed(2)}`;
+}
+
+async function nfLancar() {
+    const numero = document.getElementById('nf-numero').value;
+    const fornecedor = document.getElementById('nf-fornecedor').value;
+    const data = document.getElementById('nf-data').value;
+    if (!numero || !fornecedor || !data) return toast('Preencha todos os campos da nota', 'red');
+    if (!nfLinhas.length) return toast('Adicione pelo menos um item', 'red');
+    if (nfLinhas.some(l => !l.produto_id)) return toast('Selecione o produto em todos os itens', 'red');
+    const payload = {
+        numero, fornecedor, data,
+        itens: nfLinhas.map(l => ({ produto_id: l.produto_id, quantidade: l.qtd, custo: l.custo })),
+        total: nfLinhas.reduce((s,l) => s + l.qtd*l.custo, 0)
+    };
+    try {
+        const r = await fetch(API + '/notas', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload) });
+        if (!r.ok) throw new Error();
+        toast('Nota lançada! Estoque atualizado ✅', 'green');
+        nfLinhas = [];
+        nfRenderizar();
+        document.getElementById('nf-numero').value = '';
+        document.getElementById('nf-fornecedor').value = '';
+        document.getElementById('nf-data').value = '';
+        listar();
+        carregarHistoricoNF();
+    } catch(e) { toast('Erro ao lançar nota', 'red'); }
+}
+
+async function carregarHistoricoNF() {
+    try {
+        const r = await fetch(API + '/notas');
+        const notas = await r.json();
+        const b = document.getElementById('tabela-nf');
+        if (!notas.length) { b.innerHTML = `<tr><td class="p-4 italic text-slate-400" colspan="5">Nenhuma nota lançada</td></tr>`; return; }
+        b.innerHTML = notas.map(n => `<tr class="hover:bg-slate-50">
+            <td class="px-4 py-3 font-mono font-bold text-slate-700">${n.numero}</td>
+            <td class="px-4 py-3">${n.fornecedor}</td>
+            <td class="px-4 py-3 text-slate-500">${n.data}</td>
+            <td class="px-4 py-3 font-bold text-orange-600">R$ ${(n.total||0).toFixed(2)}</td>
+            <td class="px-4 py-3 text-slate-500">${n.qtd_itens || '-'} itens</td>
+        </tr>`).join('');
+    } catch(e) {}
+}
+
+// ──────────────────────────────────────────────────────────────
+// RELATÓRIOS
+// ──────────────────────────────────────────────────────────────
+async function carregarRelatorios() {
+    try {
+        const [rRel, rProd] = await Promise.all([fetch(API+'/relatorios'), fetch(API+'/produtos')]);
+        const rel = await rRel.json();
+        const prods = await rProd.json();
+
+        document.getElementById('rel-fat').innerText = `R$ ${(rel.faturamento||0).toFixed(2)}`;
+        document.getElementById('rel-vendas').innerText = rel.qtd_vendas || 0;
+        document.getElementById('rel-itens').innerText = rel.qtd_produtos || 0;
+
+        // Produtos críticos
+        const criticos = prods.filter(p => p.quantidade < 5);
+        const cc = document.getElementById('relatorio-critico');
+        cc.innerHTML = !criticos.length
+            ? `<p class="text-xs text-green-500 font-bold italic">Estoque saudável!</p>`
+            : criticos.slice(0,5).map(p => `<div class="flex items-center justify-between p-3 bg-red-50 rounded-xl border border-red-100">
+                <div><p class="text-sm font-bold text-red-900">${p.descricao}</p><p class="text-[10px] text-red-400 uppercase font-bold">Restam ${p.quantidade} unidades</p></div>
+            </div>`).join('');
+
+        // Por mecânico
+        const rm = document.getElementById('relatorio-mecanicos');
+        rm.innerHTML = !rel.por_mecanico?.length
+            ? `<p class="text-xs text-slate-400 italic">Sem dados de mecânicos.</p>`
+            : rel.por_mecanico.map(m => `<div class="flex justify-between items-center p-3 bg-slate-50 rounded-xl">
+                <div><p class="text-sm font-bold text-slate-800">${m.nome}</p><p class="text-[10px] text-slate-400">${m.qtd_vendas} vendas</p></div>
+                <span class="text-sm font-black text-green-600">R$ ${(m.total*0.1).toFixed(2)}</span>
+            </div>`).join('');
+
+        // Mais vendidos
+        const mv = document.getElementById('relatorio-mais-vendidos');
+        if (!rel.mais_vendidos?.length) { mv.innerHTML = `<p class="text-xs text-slate-400 italic">Nenhuma venda ainda.</p>`; return; }
+        const max = rel.mais_vendidos[0].total_qtd;
+        mv.innerHTML = rel.mais_vendidos.map(p => `
+            <div class="flex items-center gap-4">
+                <div class="flex-1"><p class="text-sm font-bold text-slate-700 mb-1">${p.descricao}</p>
+                <div class="h-2 bg-slate-100 rounded-full overflow-hidden"><div class="h-full bg-orange-500 rounded-full" style="width:${(p.total_qtd/max*100).toFixed(0)}%"></div></div></div>
+                <span class="text-sm font-black text-orange-600 w-16 text-right">${p.total_qtd} un.</span>
+            </div>`).join('');
+    } catch(e) {}
+}
+
+// ──────────────────────────────────────────────────────────────
+// STATUS SERVIDOR
+// ──────────────────────────────────────────────────────────────
+async function checkServer() {
+    const b = document.getElementById('status-badge');
+    try {
+        const r = await fetch(API + '/produtos');
+        if (r.ok) {
+            b.className = "flex items-center space-x-2 px-3 py-1 bg-green-50 rounded-full border border-green-100";
+            b.innerHTML = `<div class="w-2 h-2 rounded-full bg-green-500 animate-pulse"></div><span class="text-[10px] font-bold text-green-700 uppercase">Servidor Online</span>`;
+        }
+    } catch {
+        b.className = "flex items-center space-x-2 px-3 py-1 bg-red-50 rounded-full border border-red-100";
+        b.innerHTML = `<div class="w-2 h-2 rounded-full bg-red-500 animate-pulse"></div><span class="text-[10px] font-bold text-red-700 uppercase">Servidor Offline</span>`;
+    }
+}
+
+// F2 = finalizar venda
+document.addEventListener('keydown', e => { if (e.key === 'F2') pdvFinalizar(); });
+
+// Init
+window.onload = () => {
+    listar();
+    checkServer();
+    setInterval(checkServer, 10000);
+    lucide.createIcons();
+    // Preencher data de hoje no campo NF
+    document.getElementById('nf-data').value = new Date().toISOString().split('T')[0];
+    nfRenderizar();
+};
+</script>
+</body>
+</html>
